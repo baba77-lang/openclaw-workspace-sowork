@@ -31,38 +31,23 @@ Clone it. Customize it. Run it.
 
 ## Quick Start
 
-### Option A — curl (no clone needed)
-
 ```bash
 INSTALLER="https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh"
 
-# Install into OpenClaw
+# OpenClaw
 curl -fsSL "$INSTALLER" | sh -s -- --target openclaw
 
-# Install into a Claude Code project
+# Claude Code
 curl -fsSL "$INSTALLER" | sh -s -- --target claude --dest ~/workspace/your-project
 
-# Install Hermes skill pack
+# Hermes
 curl -fsSL "$INSTALLER" | sh -s -- --target hermes
 
-# Install all three at once
+# All three at once
 curl -fsSL "$INSTALLER" | sh -s -- --target all --dest ~/workspace/your-project
 ```
 
-The script auto-detects that it is running without a local clone, downloads the repo
-tarball from GitHub, and proceeds with the normal install. Pass `--ref <branch-or-tag>`
-to pin a specific version (default: `main`).
-
-### Option B — from a clone
-
-```bash
-git clone https://github.com/cj-wang-sowork/openclaw-workspace-sowork.git
-cd openclaw-workspace-sowork
-
-./scripts/install-workspace.sh --target openclaw
-./scripts/install-workspace.sh --target claude --dest ~/workspace/your-project
-./scripts/install-workspace.sh --target hermes
-```
+This installer runs directly from the GitHub raw URL, then downloads the repo tarball automatically when needed. Pass `--ref <branch-or-tag>` to pin a specific version (default: `main`).
 
 ### Install Targets
 
