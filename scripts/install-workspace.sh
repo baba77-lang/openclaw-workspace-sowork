@@ -1,47 +1,66 @@
 #!/usr/bin/env sh
+# install-workspace.sh — works from a local clone OR via curl pipe
+#
+# Clone usage:
+#   ./scripts/install-workspace.sh --target openclaw [options]
+#
+# curl usage (no clone needed):
+#   curl -fsSL https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh \
+#     | sh -s -- --target openclaw [options]
 set -eu
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+# ── GitHub coordinates (used in remote/curl mode) ────────────────────────────
+GITHUB_OWNER="cj-wang-sowork"
+GITHUB_REPO="openclaw-workspace-sowork"
+GITHUB_REF="main"
+
+# ── runtime state ─────────────────────────────────────────────────────────────
 TARGET=""
 DEST=""
 FORCE=0
+REPO_ROOT=""      # set by _init_repo_root below
+_TMPDIR=""        # non-empty only in remote mode; cleaned up on exit
 
+# ── cleanup trap ──────────────────────────────────────────────────────────────
+_cleanup() {
+  [ -z "$_TMPDIR" ] || rm -rf "$_TMPDIR"
+}
+trap _cleanup EXIT INT TERM
+
+# ── helpers ───────────────────────────────────────────────────────────────────
 usage() {
   cat <<'EOF'
-Usage:
-  ./scripts/install-workspace.sh --target openclaw [--dest PATH] [--force]
-  ./scripts/install-workspace.sh --target claude --dest PATH [--force]
-  ./scripts/install-workspace.sh --target hermes [--dest PATH] [--force]
-  ./scripts/install-workspace.sh --target all --dest PATH [--force]
+Usage (from a clone):
+  ./scripts/install-workspace.sh --target TARGET [options]
+
+Usage (via curl — no clone needed):
+  curl -fsSL https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh \
+    | sh -s -- --target TARGET [options]
 
 Targets:
-  openclaw  Install the workspace files into ~/.openclaw/workspace by default
-  claude    Install an AGENTS.md launcher plus .sowork-workspace/ into a Claude Code project root (requires --dest)
-  hermes    Install a Hermes skill pack into ~/.hermes/skills/openclaw-imports/openclaw-workspace-sowork by default
-  all       Install claude + openclaw + hermes (requires --dest for the Claude target)
+  openclaw  Install the workspace files into ~/.openclaw/workspace (default)
+  claude    Install an AGENTS.md launcher plus .sowork-workspace/ into a
+            Claude Code project root (requires --dest)
+  hermes    Install a Hermes skill pack into
+            ~/.hermes/skills/openclaw-imports/openclaw-workspace-sowork (default)
+  all       Install claude + openclaw + hermes (requires --dest for Claude)
 
 Options:
   --target TARGET   One of: openclaw, claude, hermes, all
   --dest PATH       Destination path (required for claude, optional otherwise)
+  --ref REF         Git branch, tag, or SHA to fetch in remote/curl mode
+                    (default: main; ignored when running from a local clone)
   --force           Overwrite existing files instead of creating timestamped backups
   -h, --help        Show this help message
 EOF
 }
 
-log() {
-  printf '%s\n' "$*"
-}
-
-fail() {
-  printf 'Error: %s\n' "$*" >&2
-  exit 1
-}
+log()  { printf '%s\n' "$*"; }
+fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 normalize_path() {
   python3 - "$1" <<'PY'
-import os
-import sys
+import os, sys
 print(os.path.realpath(os.path.expanduser(sys.argv[1])))
 PY
 }
@@ -52,7 +71,7 @@ ensure_safe_destination() {
 
   case "$candidate" in
     "$source_root"|"$source_root"/*)
-      fail "Destination $candidate overlaps the source repository $source_root. Choose a different --dest outside the cloned repo."
+      fail "Destination $candidate overlaps the source repository $source_root. Choose a different --dest."
       ;;
   esac
 }
@@ -132,6 +151,7 @@ Treat `./.sowork-workspace/` as agent context, not application source code, unle
 EOF
 }
 
+# ── install targets ───────────────────────────────────────────────────────────
 install_openclaw() {
   openclaw_dest=${1:-"$HOME/.openclaw/workspace"}
   ensure_safe_destination "$openclaw_dest"
@@ -184,25 +204,80 @@ install_hermes() {
   log "Hermes install complete. Load the skill: openclaw-workspace-sowork"
 }
 
+# ── repo source detection ─────────────────────────────────────────────────────
+# Returns 0 and sets REPO_ROOT if the script is running inside a local clone.
+# Returns 1 if $0 doesn't resolve to a path within a repo (e.g. curl pipe).
+_try_local_repo() {
+  _tlr_sd=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd) || return 1
+  [ -n "$_tlr_sd" ] || return 1
+  _tlr_rr=$(CDPATH= cd -- "$_tlr_sd/.." 2>/dev/null && pwd) || return 1
+  [ -f "$_tlr_rr/AGENTS.md" ] || return 1
+  [ -f "$_tlr_rr/scripts/install-workspace.sh" ] || return 1
+  REPO_ROOT=$_tlr_rr
+  return 0
+}
+
+# Download a URL to a file; prefers curl, falls back to wget.
+_http_get() {
+  url=$1
+  dest=$2
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$url" -o "$dest"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$dest" "$url"
+  else
+    fail "Neither curl nor wget found. Install one and retry."
+  fi
+}
+
+# Download the repo tarball from GitHub, extract to a temp dir, set REPO_ROOT.
+_fetch_remote_repo() {
+  log "Remote mode: fetching $GITHUB_OWNER/$GITHUB_REPO @ $GITHUB_REF ..."
+  command -v tar >/dev/null 2>&1 || fail "tar is required in remote mode but was not found."
+
+  _TMPDIR=$(mktemp -d)
+  tarball="$_TMPDIR/repo.tar.gz"
+  url="https://github.com/$GITHUB_OWNER/$GITHUB_REPO/archive/$GITHUB_REF.tar.gz"
+
+  _http_get "$url" "$tarball"
+
+  tar -xzf "$tarball" -C "$_TMPDIR"
+
+  # GitHub tarballs extract to a single subdirectory; find it with a glob.
+  REPO_ROOT=""
+  for _d in "$_TMPDIR"/*/; do
+    REPO_ROOT=$_d
+    break
+  done
+  # Strip trailing slash so all "$REPO_ROOT/..." paths are consistent.
+  REPO_ROOT=${REPO_ROOT%/}
+
+  [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/AGENTS.md" ] \
+    || fail "Unexpected tarball layout — could not find AGENTS.md in the extracted archive."
+
+  log "Fetched repository to $REPO_ROOT"
+}
+
+# ── argument parsing ──────────────────────────────────────────────────────────
 while [ $# -gt 0 ]; do
   case "$1" in
     --target)
       [ $# -ge 2 ] || fail "--target requires a value"
-      TARGET=$2
-      shift 2
+      TARGET=$2; shift 2
       ;;
     --dest)
       [ $# -ge 2 ] || fail "--dest requires a value"
-      DEST=$2
-      shift 2
+      DEST=$2; shift 2
+      ;;
+    --ref)
+      [ $# -ge 2 ] || fail "--ref requires a value"
+      GITHUB_REF=$2; shift 2
       ;;
     --force)
-      FORCE=1
-      shift
+      FORCE=1; shift
       ;;
     -h|--help)
-      usage
-      exit 0
+      usage; exit 0
       ;;
     *)
       fail "Unknown argument: $1"
@@ -210,13 +285,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$TARGET" ] || {
-  usage
-  fail "--target is required"
-}
+[ -n "$TARGET" ] || { usage; fail "--target is required"; }
 
 command -v python3 >/dev/null 2>&1 || fail "python3 is required for path normalization"
 
+# ── initialise REPO_ROOT ──────────────────────────────────────────────────────
+if ! _try_local_repo 2>/dev/null; then
+  _fetch_remote_repo
+fi
+
+# ── dispatch ──────────────────────────────────────────────────────────────────
 case "$TARGET" in
   openclaw)
     install_openclaw "$DEST"

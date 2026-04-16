@@ -31,12 +31,34 @@ Clone it. Customize it. Run it.
 
 ## Quick Start
 
+### Option A — curl (no clone needed)
+
 ```bash
-# 1) Clone the repo
+INSTALLER="https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh"
+
+# Install into OpenClaw
+curl -fsSL "$INSTALLER" | sh -s -- --target openclaw
+
+# Install into a Claude Code project
+curl -fsSL "$INSTALLER" | sh -s -- --target claude --dest ~/workspace/your-project
+
+# Install Hermes skill pack
+curl -fsSL "$INSTALLER" | sh -s -- --target hermes
+
+# Install all three at once
+curl -fsSL "$INSTALLER" | sh -s -- --target all --dest ~/workspace/your-project
+```
+
+The script auto-detects that it is running without a local clone, downloads the repo
+tarball from GitHub, and proceeds with the normal install. Pass `--ref <branch-or-tag>`
+to pin a specific version (default: `main`).
+
+### Option B — from a clone
+
+```bash
 git clone https://github.com/cj-wang-sowork/openclaw-workspace-sowork.git
 cd openclaw-workspace-sowork
 
-# 2) Install to your target runtime
 ./scripts/install-workspace.sh --target openclaw
 ./scripts/install-workspace.sh --target claude --dest ~/workspace/your-project
 ./scripts/install-workspace.sh --target hermes
@@ -55,6 +77,11 @@ Note: the Claude installer refuses to overwrite an existing `AGENTS.md` unless y
 ### One command for all 3
 
 ```bash
+# curl
+curl -fsSL https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh \
+  | sh -s -- --target all --dest ~/workspace/your-project
+
+# or from a clone
 ./scripts/install-workspace.sh --target all --dest ~/workspace/your-project
 ```
 

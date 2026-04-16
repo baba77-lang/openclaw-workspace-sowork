@@ -5,7 +5,7 @@ description: >
   Includes brand positioning, web research, and content writing skills,
   plus a full AGENTS/SOUL/TOOLS/USER/IDENTITY/HEARTBEAT/MEMORY workspace system.
   Battle-tested across 13 markets by SoWork. DeepEval score: 0.940.
-version: "1.1.0"
+version: "1.2.0"
 author: cj-wang-sowork
 license: MIT
 tags:
@@ -57,24 +57,40 @@ The Claude installer refuses to overwrite an existing `AGENTS.md` unless you pas
 
 ## Installation
 
+### curl (no clone needed)
+
 ```bash
-# Clone the repo
+INSTALLER="https://raw.githubusercontent.com/cj-wang-sowork/openclaw-workspace-sowork/main/scripts/install-workspace.sh"
+
+# OpenClaw
+curl -fsSL "$INSTALLER" | sh -s -- --target openclaw
+
+# Claude Code (project-local)
+curl -fsSL "$INSTALLER" | sh -s -- --target claude --dest ~/workspace/your-project
+
+# Hermes
+curl -fsSL "$INSTALLER" | sh -s -- --target hermes
+
+# All three at once
+curl -fsSL "$INSTALLER" | sh -s -- --target all --dest ~/workspace/your-project
+```
+
+Pass `--ref <branch-or-tag>` to pin a specific release (default: `main`).
+
+### From a clone
+
+```bash
 git clone https://github.com/cj-wang-sowork/openclaw-workspace-sowork.git
 cd openclaw-workspace-sowork
 
-# Install into OpenClaw
 ./scripts/install-workspace.sh --target openclaw
-
-# Install into Claude Code (project-local)
 ./scripts/install-workspace.sh --target claude --dest ~/workspace/your-project
-
-# Install into Hermes
 ./scripts/install-workspace.sh --target hermes
 ```
 
 For `--target all`, `--dest` applies to the Claude Code project only. OpenClaw and Hermes keep their default install paths.
 
-If you still prefer the Skills CLI path for OpenClaw only:
+If you prefer the Skills CLI path for OpenClaw only:
 
 ```bash
 npx skills add cj-wang-sowork/openclaw-workspace-sowork
